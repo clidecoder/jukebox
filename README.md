@@ -67,3 +67,7 @@ A guided tour: [docs/walkthrough.md](docs/walkthrough.md).
 | `JukeboxService.java` | ~545 | the player, queue, shuffle, visualizer, DJ, tags and art, MediaSession |
 | `TvView.java` | ~290 | draws the now-playing scene (phone and TV) |
 | `Playlists.java` | ~85 | finds and reads playlists, guesses tags from file names |
+
+## License
+
+MIT. See [LICENSE](LICENSE).
