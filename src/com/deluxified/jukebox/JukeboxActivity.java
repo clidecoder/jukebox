@@ -52,6 +52,9 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
     TextView nextList;
     SeekBar vol;      // the media volume, which is also what goes out over HDMI
     String pending;   // playlist from the launcher alias, started once the service is bound
+    String pendingVisual;     // "visual" intent extra, for adb: bars, milk, milk:<folder> or next
+    MilkView phoneMilk, tvMilk;   // the full-screen visual goes on the TV when there is one, else on the phone
+    FrameLayout phoneBox;
     final Runnable onChange = this::refresh;
 
     final ServiceConnection conn = new ServiceConnection() {
@@ -60,6 +63,8 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
             svc.listeners.add(onChange);
             phoneView.svc = svc;
             if (tvView != null) tvView.svc = svc;
+            if (phoneMilk != null) phoneMilk.svc = svc;
+            if (tvMilk != null) tvMilk.svc = svc;
             maybeStart();
             refresh();
         }
@@ -73,6 +78,7 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
         am = getSystemService(AudioManager.class);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);   // the hardware keys change the music even between songs
         pending = aliasPlaylist(getIntent());
+        pendingVisual = getIntent().getStringExtra("visual");
         build();
         bindService(new Intent(this, JukeboxService.class), conn, BIND_AUTO_CREATE);
         // Android 13+ (the OnePlus) never grants READ_EXTERNAL_STORAGE and ColorOS blocks `pm grant`, so ask on
@@ -91,7 +97,9 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         String p = aliasPlaylist(i);
-        if (p != null) { pending = p; maybeStart(); }
+        pendingVisual = i.getStringExtra("visual");
+        if (p != null) pending = p;
+        if (p != null || pendingVisual != null) maybeStart();
     }
 
     String aliasPlaylist(Intent i) {
@@ -117,6 +125,11 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
     /** Start the alias's playlist unless it's already the one playing; with nothing at all, offer the picker. */
     void maybeStart() {
         if (svc == null) return;
+        if (pendingVisual != null) {
+            if (pendingVisual.equals("next")) svc.vizSkip++;
+            else svc.setVisual(pendingVisual.equals("bars") ? "" : pendingVisual);
+            pendingVisual = null;
+        }
         if (pending != null) {
             if (!pending.equals(svc.listPath) || svc.order.isEmpty()) play(pending);
             pending = null;
@@ -196,6 +209,48 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
             .show();
     }
 
+    /** Choose what the scene shows. The list stays open so each one can be tried, and Next visual
+     *  moves on from a preset that isn't doing much. */
+    void pickVisual() {
+        if (svc == null) return;
+        List<String> ids = new ArrayList<>(), names = new ArrayList<>();
+        ids.add(""); names.add("Now playing (bars)");
+        if (Milk.OK) {
+            ids.add("milk"); names.add("✨ Everything");
+            for (String f : Milk.folders(this)) { ids.add("milk:" + f); names.add("✨ " + f); }
+        }
+        AlertDialog d = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Visuals")
+            .setSingleChoiceItems(names.toArray(new String[0]), ids.indexOf(svc.visual), (x, w) -> svc.setVisual(ids.get(w)))
+            .setNeutralButton("⏭ Next visual", null)
+            .setPositiveButton("Done", null)
+            .create();
+        d.show();
+        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> svc.vizSkip++);
+    }
+
+    /** One MilkView under the scene: on the TV when it's attached, otherwise in the phone's preview. */
+    void placeMilk() {
+        if (!Milk.OK) return;
+        if (pres != null && phoneMilk != null) {
+            phoneMilk.release();
+            phoneBox.removeView(phoneMilk);
+            phoneMilk = null;
+        } else if (pres == null && phoneMilk == null) {
+            phoneMilk = new MilkView(this, 0, 0);
+            phoneMilk.svc = svc;
+            phoneBox.addView(phoneMilk, 0, new FrameLayout.LayoutParams(-1, -1));
+        }
+        phoneView.milk = phoneMilk != null;
+        showMilk();
+    }
+
+    void showMilk() {
+        boolean on = svc != null && !svc.visual.isEmpty();
+        if (phoneMilk != null) phoneMilk.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (tvMilk != null) tvMilk.setVisibility(on ? View.VISIBLE : View.GONE);
+    }
+
     // ---- layout ----
 
     void build() {
@@ -203,8 +258,9 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setBackgroundColor(Color.BLACK);
         phoneView = new TvView(this, false);
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(0, -1, 1);
-        row.addView(phoneView, plp);
+        phoneBox = new FrameLayout(this);
+        phoneBox.addView(phoneView, new FrameLayout.LayoutParams(-1, -1));
+        row.addView(phoneBox, new LinearLayout.LayoutParams(0, -1, 1));
 
         LinearLayout side = new LinearLayout(this);
         side.setOrientation(LinearLayout.VERTICAL);
@@ -258,8 +314,9 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
         side.addView(volRow, new LinearLayout.LayoutParams(480, -2));
         LinearLayout end = new LinearLayout(this);
         end.setGravity(Gravity.CENTER);
-        end.addView(button("■ Stop", 232, () -> { send(JukeboxService.STOP); }));
-        end.addView(button("✕ Exit", 232, this::exit));
+        end.addView(button("■ Stop", 140, () -> { send(JukeboxService.STOP); }));
+        end.addView(button("✨ Visuals", 172, this::pickVisual));
+        end.addView(button("✕ Exit", 140, this::exit));
         side.addView(end);
         row.addView(side, new LinearLayout.LayoutParams(-2, -1));
         setContentView(row);
@@ -285,7 +342,7 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
     /** Stop the music, take the scene off the TV and close the app (out of Recents too). */
     void exit() {
         send(JukeboxService.STOP);
-        if (pres != null) { pres.dismiss(); pres = null; tvView = null; }
+        dropTv();
         finishAndRemoveTask();
     }
 
@@ -306,20 +363,37 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
         return b;
     }
 
-    void attachTv() {
+    void dropTv() {
+        if (tvMilk != null) { tvMilk.release(); tvMilk = null; }
         if (pres != null) { pres.dismiss(); pres = null; tvView = null; }
+    }
+
+    void attachTv() {
+        dropTv();
         Display[] tv = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
-        if (tv.length == 0) return;
-        pres = new Presentation(this, tv[0]) {
-            @Override protected void onCreate(Bundle b) {
-                super.onCreate(b);
-                getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                tvView = new TvView(getContext(), true);
-                tvView.svc = svc;
-                setContentView(tvView, new FrameLayout.LayoutParams(-1, -1));
-            }
-        };
-        pres.show();
+        if (tv.length > 0) {
+            pres = new Presentation(this, tv[0]) {
+                @Override protected void onCreate(Bundle b) {
+                    super.onCreate(b);
+                    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    FrameLayout box = new FrameLayout(getContext());
+                    if (Milk.OK) {
+                        // drawn at 720p and stretched over the display: 4096x2160 of shader is far too much for a phone, and at
+                        // 1080p the S10e managed 38 fps
+                        tvMilk = new MilkView(getContext(), 1280, 720);
+                        tvMilk.svc = svc;
+                        box.addView(tvMilk, new FrameLayout.LayoutParams(-1, -1));
+                    }
+                    tvView = new TvView(getContext(), true);
+                    tvView.svc = svc;
+                    tvView.milk = tvMilk != null;
+                    box.addView(tvView, new FrameLayout.LayoutParams(-1, -1));
+                    setContentView(box);
+                }
+            };
+            pres.show();
+        }
+        placeMilk();
     }
 
     void refresh() {
@@ -336,6 +410,7 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
         vol.setProgressTintList(tint);
         vol.setThumbTintList(tint);
         showVolume();
+        showMilk();
         phoneView.invalidate();
         if (tvView != null) tvView.invalidate();
     }
@@ -355,7 +430,8 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
     @Override protected void onDestroy() {
         if (svc != null) svc.listeners.remove(onChange);
         unbindService(conn);
-        if (pres != null) pres.dismiss();
+        if (phoneMilk != null) phoneMilk.release();
+        dropTv();
         super.onDestroy();
     }
 

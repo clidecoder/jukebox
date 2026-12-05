@@ -119,7 +119,22 @@ One method pushes state everywhere:
   as the same intents the buttons use. A glyph fades over the zone for `FLASH_MS`. The bar's own area never skips,
   even while the DJ talks and it can't seek.
 
-## 9. Playlists: `Playlists`
+## 9. Full-screen visuals: `Milk`, `MilkView`, `native/milk.cpp`
+
+- The service's `visual` is `""` (the scene above), `"milk"` (every preset) or `"milk:<folder>"`. The ✨ Visuals
+  list (`pickVisual()`) sets it; `vizSkip++` asks for another preset.
+- `MilkView` is a `GLSurfaceView` placed **under** `TvView` (`placeMilk()`, `attachTv()`): on the TV when one is
+  attached, otherwise in the phone's preview. `TvView` then draws only `caption()`, and the visual shows through.
+  On the TV it is drawn at 1280x720 (`setFixedSize`) and the compositor stretches it.
+- Each frame (`onDrawFrame`): pick a new preset when the song changed, after `HOLD_MS`, or on a skip; hand
+  projectM the service's latest `wave[]` (the `Visualizer` waveform, 8-bit mono) when `waveSeq` moved; render.
+  A preset that fails to load, or draws fewer than 120 frames in its first 5 seconds, is replaced.
+- `Milk` holds the JNI calls and finds the presets: `/sdcard/Music/.milk` when it exists, otherwise
+  `assets/milk.zip` unpacked into the app's files on first use (`root()`).
+- `native/milk.cpp` is the whole native side: create, resize, load, pcm, render, destroy, each a few lines over
+  projectM's C API.
+
+## 10. Playlists: `Playlists`
 
 `find()` walks `/sdcard/Music` a few levels deep for `.m3u`/`.m3u8` files, with "All music" first. `read()`
 resolves each line relative to the playlist and skips files that don't exist. `guess()` pulls {title, artist}
@@ -131,6 +146,8 @@ out of a file name, so a song with no tags still shows something sensible.
 |---|---|
 | a launcher icon for another playlist | add an `<activity-alias>` + icon |
 | the look of the scene | `TvView.scene()`, `bars()` |
+| how long a visual stays, how it's chosen | `MilkView.HOLD_MS`, `next()` |
+| the presets in the APK | `native/presets.sh`, then bump `Milk.BUNDLE` |
 | more or fewer bars, a different frequency range | `JukeboxService.BANDS`, `fold()` |
 | where art comes from | `loadMeta()`, `folderArt()`, `fetchedArt()` |
 | the button grid | `JukeboxActivity.build()` |

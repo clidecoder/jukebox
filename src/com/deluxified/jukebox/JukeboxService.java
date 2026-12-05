@@ -66,7 +66,13 @@ public class JukeboxService extends Service {
     int accent = DEFAULT_ACCENT;
     final float[] bands = new float[BANDS];   // 0..1, latest FFT frame
     volatile long lastFft;
+    static final int WAVE = 1024;
+    final byte[] wave = new byte[WAVE];       // latest waveform frame (unsigned, 128 = silence), for the full-screen visuals
+    volatile int waveSeq;
     boolean vizOk;
+    volatile String visual = "";              // "" = now playing with bars, "milk" or "milk:<folder>" = full screen (see Milk)
+    volatile int vizSkip;                     // bumped to ask for another preset
+    volatile String presetName = "";
 
     // DJ mode: after each song a late-night announcer (rendered on clide) gives its year, artist, title and album
     boolean dj, djTalking;
@@ -78,6 +84,7 @@ public class JukeboxService extends Service {
         super.onCreate();
         am = getSystemService(AudioManager.class);
         dj = getSharedPreferences("jukebox", MODE_PRIVATE).getBoolean("dj", false);
+        visual = Milk.OK ? getSharedPreferences("jukebox", MODE_PRIVATE).getString("viz", "") : "";
         session = new MediaSession(this, "jukebox");
         session.setCallback(new MediaSession.Callback() {
             @Override public void onPlay() { resume(); }
@@ -265,11 +272,14 @@ public class JukeboxService extends Service {
             viz = new Visualizer(mp.getAudioSessionId());
             viz.setEnabled(false);
             int[] range = Visualizer.getCaptureSizeRange();
-            viz.setCaptureSize(Math.min(1024, range[1]));
+            viz.setCaptureSize(Math.min(WAVE, range[1]));
             viz.setDataCaptureListener(new Visualizer.OnDataCaptureListener() {
-                @Override public void onWaveFormDataCapture(Visualizer v, byte[] w, int rate) {}
+                @Override public void onWaveFormDataCapture(Visualizer v, byte[] w, int rate) {
+                    System.arraycopy(w, 0, wave, 0, Math.min(w.length, WAVE));
+                    waveSeq++;
+                }
                 @Override public void onFftDataCapture(Visualizer v, byte[] fft, int rate) { fold(fft, rate); }
-            }, Visualizer.getMaxCaptureRate(), false, true);
+            }, Visualizer.getMaxCaptureRate(), true, true);
             viz.setEnabled(true);
             vizOk = true;
         } catch (Exception e) {
@@ -306,6 +316,12 @@ public class JukeboxService extends Service {
             bands[b] = Math.max(0f, Math.min(1f, v));
         }
         lastFft = SystemClock.uptimeMillis();
+    }
+
+    void setVisual(String v) {
+        visual = Milk.OK && v != null ? v : "";
+        getSharedPreferences("jukebox", MODE_PRIVATE).edit().putString("viz", visual).apply();
+        publish();
     }
 
     // ---- the DJ: /sdcard/Music/.dj/<art key>.ogg, with .dj/dj.tsv = key TAB year TAB artist TAB title TAB album ----

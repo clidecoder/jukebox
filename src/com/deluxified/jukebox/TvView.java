@@ -38,7 +38,9 @@ public class TvView extends View {
     private Shader bgShader;
     private float ox, oy, scaleX = 1, scaleY = 1;   // virtual canvas -> view pixels, for touches
     private float scrub = -1;                        // 0..1 while a finger drags the progress bar
-    static final float BAR_X0 = 720, BAR_X1 = VW - 120, BAR_Y = 545;
+    static final float BAR_X1 = VW - 120;
+    private float barX0 = 720, barY = 545;           // the full-screen visuals put the bar along the bottom
+    boolean milk;                                    // a MilkView lies under this view, so a full-screen visual can show through
     // Tap zones on the phone (thirds: previous, play/pause, next), like Reel's; a drag isn't a tap.
     private boolean tapping;
     private float downX, downY;
@@ -50,13 +52,14 @@ public class TvView extends View {
     public TvView(Context c, boolean tv) {
         super(c);
         this.tv = tv;
-        setBackgroundColor(Color.BLACK);
     }
 
     @Override protected void onDraw(Canvas c) {
         int W = getWidth(), H = getHeight();
         if (W == 0 || H == 0) return;
         int accent = svc == null ? JukeboxService.DEFAULT_ACCENT : svc.accent;
+        boolean full = milk && svc != null && !svc.visual.isEmpty() && !(svc.order.isEmpty() && svc.title.isEmpty());
+        barX0 = full ? 120 : 720; barY = full ? 1010 : 545;
 
         // background over the whole display: the accent glowing out of the top-left into near-black
         if (bgShader == null || bgFor != accent || bgW != W || bgH != H) {
@@ -64,9 +67,11 @@ public class TvView extends View {
                 new int[]{blend(accent, 0xff0b0b12, 0.55f), 0xff0b0b12}, null, Shader.TileMode.CLAMP);
             bgFor = accent; bgW = W; bgH = H;
         }
-        fill.setShader(bgShader);
-        c.drawRect(0, 0, W, H, fill);
-        fill.setShader(null);
+        if (!full) {
+            fill.setShader(bgShader);
+            c.drawRect(0, 0, W, H, fill);
+            fill.setShader(null);
+        }
 
         float s = tv ? H * (1 - 2 * SAFE) / VH : Math.min(W / VW, H / VH);
         float sx = tv ? s * (W / (H * 16f / 9)) : s;
@@ -74,7 +79,8 @@ public class TvView extends View {
         c.save();
         c.translate(ox, oy);
         c.scale(sx, s);
-        scene(c, accent);
+        if (full) caption(c, svc, accent);
+        else scene(c, accent);
         c.restore();
 
         long since = SystemClock.uptimeMillis() - flashAt;
@@ -101,10 +107,10 @@ public class TvView extends View {
         if (tv || sv == null) { scrub = -1; tapping = false; return false; }
         boolean seekable = sv.prepared && !sv.djTalking && sv.duration() > 0;
         float vx = (e.getX() - ox) / scaleX, vy = (e.getY() - oy) / scaleY;
-        float f = Math.max(0, Math.min(1, (vx - BAR_X0) / (BAR_X1 - BAR_X0)));
+        float f = Math.max(0, Math.min(1, (vx - barX0) / (BAR_X1 - barX0)));
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                boolean onBar = vy >= BAR_Y - 70 && vy <= BAR_Y + 95 && vx >= BAR_X0 - 40 && vx <= BAR_X1 + 40;
+                boolean onBar = vy >= barY - 70 && vy <= barY + 95 && vx >= barX0 - 40 && vx <= BAR_X1 + 40;
                 if (onBar && seekable) {
                     getParent().requestDisallowInterceptTouchEvent(true);
                     scrub = f;
@@ -228,6 +234,36 @@ public class TvView extends View {
         bars(c, accent, sv.playing());
     }
 
+    /** Over a full-screen visual: the song in a line along the bottom, above a thin progress bar. */
+    private void caption(Canvas c, JukeboxService sv, int accent) {
+        float x = barX0, w = BAR_X1 - x;
+        text.setShadowLayer(10, 0, 3, 0xff000000);
+        text.setTextAlign(Paint.Align.LEFT);
+        text.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        text.setTextSize(50);
+        text.setColor(Color.WHITE);
+        String head = fit(sv.title, w * 0.6f);
+        c.drawText(head, x, barY - 28, text);
+        float used = text.measureText(head) + 30;
+        text.setTypeface(Typeface.DEFAULT);
+        text.setTextSize(38);
+        text.setColor(0xffe4e0f0);
+        String by = sv.djTalking ? "🎙  " + (sv.year.isEmpty() ? "…" : sv.year) + "   ·   " + sv.artist
+            : sv.artist + (!sv.playing() && sv.prepared ? "   ·   ❚❚ PAUSED" : "");
+        c.drawText(fit(by, w - used), x + used, barY - 28, text);
+        text.clearShadowLayer();
+        if (sv.djTalking) return;
+        int dur = sv.duration(), at = scrub >= 0 ? Math.round(scrub * dur) : sv.position();
+        float p = dur > 0 ? Math.min(1f, at / (float) dur) : 0;
+        fill.setColor(0x55000000);
+        c.drawRoundRect(x, barY, BAR_X1, barY + 8, 4, 4, fill);
+        fill.setColor(0x44ffffff);
+        c.drawRoundRect(x, barY, BAR_X1, barY + 8, 4, 4, fill);
+        fill.setColor(blend(accent, Color.WHITE, 0.3f));
+        c.drawRoundRect(x, barY, x + w * p, barY + 8, 4, 4, fill);
+        if (!tv) c.drawCircle(x + w * p, barY + 4, scrub >= 0 ? 24 : 16, fill);
+    }
+
     /** While the DJ talks, the answer's year takes the progress bar's place. */
     private void dj(Canvas c, int accent, float x) {
         text.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
@@ -245,7 +281,7 @@ public class TvView extends View {
 
     private void progress(Canvas c, JukeboxService sv, int accent, float x) {
         int dur = sv.duration(), at = scrub >= 0 ? Math.round(scrub * dur) : sv.position();
-        float py = BAR_Y, p = dur > 0 ? Math.min(1f, at / (float) dur) : 0;
+        float py = barY, p = dur > 0 ? Math.min(1f, at / (float) dur) : 0;
         fill.setColor(0x33ffffff);
         c.drawRoundRect(x, py, VW - 120, py + 12, 6, 6, fill);
         fill.setColor(accent);

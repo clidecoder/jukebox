@@ -25,7 +25,12 @@ late-night announcer back-announce each song after it ends, radio style.
 - **TV output.** On an HDMI / presentation display, the scene fills the TV with a 3% overscan margin and the
   wide-mode stretch for phones that only send 4096x2160. The phone shows the scene small with the controls
   beside it.
-- **Controls.** Prev, Play/Pause, Next, Shuffle, DJ, Playlists, a song picker with search, Stop, and Exit
+- **Full-screen visuals.** ✨ Visuals swaps the scene for MilkDrop presets drawn by
+  [projectM](https://github.com/projectM-visualizer/projectm), with the song in a line along the bottom. Pick
+  Everything or one folder (Fractal, Hypnotic, Supernova…); a new preset blends in with each song and every 45
+  seconds, and Next visual moves on now. Presets the phone can't draw at 24 fps are skipped. With a TV attached
+  the visual is on the TV and the phone keeps the scene and controls. "Now playing (bars)" stays the default.
+- **Controls.** Prev, Play/Pause, Next, Shuffle, DJ, Playlists, a song picker with search, Visuals, Stop, and Exit
   (stops the music and closes the app). Notification, lock screen and headset controls come from a `MediaSession`.
 - **Tap zones.** On the phone, tap the left third of the scene for the previous song, the middle to play or pause,
   the right third for the next; a glyph flashes where you tapped. The progress bar keeps its own touch: tap or drag
@@ -52,6 +57,24 @@ adb install -r deluxified-jukebox.apk
 It expects the Android SDK at `~/Android/Sdk` with build-tools 36.0.0 and platform android-35, and signs with
 the standard debug keystore. Min SDK 29.
 
+The visuals' native library (`libs/arm64-v8a/libjukeviz.so`) and presets (`assets/milk.zip`) are checked in, so
+the build above needs nothing more. To rebuild them: `native/build.sh` (NDK, cmake, ninja; it clones and builds
+projectM) and `native/presets.sh`. On other CPUs the library is absent and the Visuals list has only the bars.
+
+### More visuals
+
+The APK carries 250 presets, 25 from each folder of the
+[Cream of the Crop](https://github.com/projectM-visualizer/presets-cream-of-the-crop) pack. To use all 9,795,
+or your own, put them on the phone and Jukebox uses that folder instead:
+
+```
+/sdcard/Music/.milk/presets/<Folder>/…​.milk     each folder is an entry in the Visuals list
+/sdcard/Music/.milk/textures/                   the MilkDrop texture pack
+```
+
+From adb: `am start -n com.deluxified.jukebox/.JukeboxActivity --es visual milk` (or `milk:Fractal`, `bars`, `next`),
+and `--es playlist /sdcard/Music/Some.m3u8` starts a playlist.
+
 ## Setup on the device
 
 ```bash
@@ -68,11 +91,20 @@ A guided tour: [docs/walkthrough.md](docs/walkthrough.md).
 
 | file | lines | what |
 |---|---|---|
-| `JukeboxActivity.java` | ~310 | the phone screen: scene preview, controls, pickers, TV attach |
+| `JukeboxActivity.java` | ~450 | the phone screen: scene preview, controls, pickers, TV attach |
 | `JukeboxService.java` | ~545 | the player, queue, shuffle, visualizer, DJ, tags and art, MediaSession |
-| `TvView.java` | ~290 | draws the now-playing scene (phone and TV) |
+| `TvView.java` | ~370 | draws the now-playing scene (phone and TV), or the caption over a visual |
+| `MilkView.java` | ~110 | the GL surface for a full-screen visual: feeds it the audio, changes presets |
+| `Milk.java` | ~100 | the native calls and the preset folders |
+| `native/milk.cpp` | ~70 | JNI glue to projectM |
 | `Playlists.java` | ~85 | finds and reads playlists, guesses tags from file names |
 
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+`libs/arm64-v8a/libjukeviz.so` contains [projectM](https://github.com/projectM-visualizer/projectm), which is
+LGPL 2.1 ([native/projectM-LICENSE.txt](native/projectM-LICENSE.txt)); `native/build.sh` names the exact
+revision and rebuilds the library from source, so you can relink it against a changed projectM. The presets in
+`assets/milk.zip` are by their MilkDrop authors, collected in the Cream of the Crop pack, which treats them as
+public domain.
