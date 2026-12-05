@@ -17,7 +17,7 @@ import java.util.Random;
  */
 final class Buggy {
     static final float SECONDS = 15, AT = 0.3f, W = TvView.VW, PAD = 140;        // PAD: drawn past both edges, into a TV's overscan
-    static final float FLAT = 640, RISE = 300, WAVE_Y = 820, WAVE_H = 105, SPARK = 150;
+    static final float FLAT = 640, RISE = 300, WAVE_Y = 820, WAVE_H = 105, SPARK = 250;
     static final int SMOOTH = 7, RANGE = 105;   // the ground is the loudness averaged over +-SMOOTH rows; RANGE (of 255 = 60 dB) under the loudest is flat
 
     private float[] ground = new float[0], strip = new float[0];
