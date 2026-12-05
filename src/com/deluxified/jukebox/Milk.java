@@ -36,7 +36,7 @@ final class Milk {
     static native void destroy(long pm);
 
     static final File USER = new File("/sdcard/Music/.milk");
-    static final int BUNDLE = 1;   // bump when assets/milk.zip changes, so it is unpacked again
+    static final int BUNDLE = 2;   // bump when assets/milk.zip changes, so it is unpacked again
 
     static synchronized File root(Context c) {
         if (new File(USER, "presets").isDirectory()) return USER;
@@ -73,9 +73,20 @@ final class Milk {
         return out;
     }
 
+    /** For "match": the presets in match.tsv (tools/pick.py chose them: they answer the beat and leave most of the
+     *  screen dark), in its order, calmest first. Any other visual: every preset, or one folder's. */
     static List<File> presets(Context c, String visual) {
         List<File> out = new ArrayList<>();
         File dir = new File(root(c), "presets");
+        if (visual.equals("match")) {
+            try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(new File(root(c), "match.tsv")))) {
+                for (String l; (l = r.readLine()) != null; ) {
+                    File f = new File(dir, l.split("\t")[0]);
+                    if (f.isFile()) out.add(f);
+                }
+            } catch (Exception ignored) {}
+            if (!out.isEmpty()) return out;
+        }
         if (visual.startsWith("milk:")) walk(new File(dir, visual.substring(5)), out);
         else for (String f : folders(c)) walk(new File(dir, f), out);
         return out;

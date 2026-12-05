@@ -25,11 +25,20 @@ late-night announcer back-announce each song after it ends, radio style.
 - **TV output.** On an HDMI / presentation display, the scene fills the TV with a 3% overscan margin and the
   wide-mode stretch for phones that only send 4096x2160. The phone shows the scene small with the controls
   beside it.
-- **Full-screen visuals.** ✨ Visuals swaps the scene for MilkDrop presets drawn by
-  [projectM](https://github.com/projectM-visualizer/projectm), with the song in a line along the bottom. Pick
-  Everything or one folder (Fractal, Hypnotic, Supernova…); a new preset blends in with each song and every 45
-  seconds, and Next visual moves on now. Presets the phone can't draw at 24 fps are skipped. With a TV attached
-  the visual is on the TV and the phone keeps the scene and controls. "Now playing (bars)" stays the default.
+- **Full-screen visuals.** ✨ Visuals swaps the scene for one of these, with the song in a line along the bottom
+  ("Now playing (bars)" stays the default). With a TV attached the visual is on the TV and the phone keeps the
+  scene and controls.
+  - **🚀 Flight**: the song as a landscape, Zaxxon style. Each ridge is the sound wave at one moment and the next
+    few seconds lie ahead; a ship flies over it, thrown side to side by the low hits and bumped up by the high ones.
+  - **🌙 Moon buggy**: 15 seconds of the song from the side. The ground is its loudness (flat when quiet, a plateau
+    when loud), the wave runs underneath, and a buggy hops the rocks (low hits) and shoots the sparks (high hits).
+  - **✨ Fits the song**: MilkDrop presets drawn by [projectM](https://github.com/projectM-visualizer/projectm),
+    from a list of ones that answer the beat and leave most of the screen dark, calm ones for the quiet parts
+    of a song and wild ones for the loud parts, changing when the song does.
+  - **✨ Everything**, or one folder (Fractal, Hypnotic, Supernova…): any MilkDrop preset, a new one with each song
+    and every 45 seconds. Next visual moves on now; presets the phone can't draw at 24 fps are skipped.
+
+  The visuals work from the song's real samples: it is decoded a second time, ahead of the player (`Pcm`).
 - **Controls.** Prev, Play/Pause, Next, Shuffle, DJ, Playlists, a song picker with search, Visuals, Stop, and Exit
   (stops the music and closes the app). Notification, lock screen and headset controls come from a `MediaSession`.
 - **Tap zones.** On the phone, tap the left third of the scene for the previous song, the middle to play or pause,
@@ -63,16 +72,20 @@ projectM) and `native/presets.sh`. On other CPUs the library is absent and the V
 
 ### More visuals
 
-The APK carries 250 presets, 25 from each folder of the
+The APK carries 240 presets from the
 [Cream of the Crop](https://github.com/projectM-visualizer/presets-cream-of-the-crop) pack. To use all 9,795,
 or your own, put them on the phone and Jukebox uses that folder instead:
 
 ```
 /sdcard/Music/.milk/presets/<Folder>/…​.milk     each folder is an entry in the Visuals list
 /sdcard/Music/.milk/textures/                   the MilkDrop texture pack
+/sdcard/Music/.milk/match.tsv                   the presets "Fits the song" uses, calm to wild (tools/match.tsv)
 ```
 
-From adb: `am start -n com.deluxified.jukebox/.JukeboxActivity --es visual milk` (or `milk:Fractal`, `bars`, `next`),
+`tools/` is how that list was made: `score.cpp` and `score-all.py` draw every preset offscreen against a test
+beat and then silence (`scores.tsv`), and `pick.py` keeps the ones that react, don't strobe and stay mostly dark.
+
+From adb: `am start -n com.deluxified.jukebox/.JukeboxActivity --es visual milk` (or `flight`, `buggy`, `match`, `milk:Fractal`, `bars`, `next`),
 and `--es playlist /sdcard/Music/Some.m3u8` starts a playlist.
 
 ## Setup on the device
@@ -95,7 +108,9 @@ A guided tour: [docs/walkthrough.md](docs/walkthrough.md).
 | `JukeboxService.java` | ~545 | the player, queue, shuffle, visualizer, DJ, tags and art, MediaSession |
 | `TvView.java` | ~370 | draws the now-playing scene (phone and TV), or the caption over a visual |
 | `MilkView.java` | ~110 | the GL surface for a full-screen visual: feeds it the audio, changes presets |
-| `Milk.java` | ~100 | the native calls and the preset folders |
+| `Milk.java` | ~110 | the native calls and the preset folders |
+| `Pcm.java`, `Shape.java`, `Analysis.java` | ~360 | the song decoded for the visuals: wave, loudness, hits, parts |
+| `Flight.java`, `Buggy.java` | ~330 | the two visuals that draw the song itself |
 | `native/milk.cpp` | ~70 | JNI glue to projectM |
 | `Playlists.java` | ~85 | finds and reads playlists, guesses tags from file names |
 

@@ -24,7 +24,9 @@ final class MilkView extends GLSurfaceView implements GLSurfaceView.Renderer {
     private List<File> list = new ArrayList<>();
     private String listFor, songFor;
     private long since;
-    private int skipSeen, waveSeen, bad, frames, fedTo = -1;
+    private int skipSeen, waveSeen, bad, frames, fedTo = -1, partSeen = -1;
+    private long songAt;
+    private final List<File> recent = new ArrayList<>();
     private File showing;
     private final java.util.Set<File> slow = new java.util.HashSet<>();   // presets this phone can't draw at 24 fps
     private final byte[] pcm = new byte[JukeboxService.WAVE];
@@ -55,22 +57,33 @@ final class MilkView extends GLSurfaceView implements GLSurfaceView.Renderer {
         }
         long now = SystemClock.uptimeMillis();
         String v = sv.visual, song = sv.title + "\n" + sv.artist;
+        boolean match = v.equals("match");
+        Pcm p = sv.djTalking ? null : sv.pcm;
+        Analysis a = p == null ? null : p.analysis;
+        int part = a == null ? -1 : a.part((int) sv.clock());
         if (!v.equals(listFor)) {
             list = Milk.presets(getContext(), v);
-            listFor = v; songFor = song; skipSeen = sv.vizSkip;
-            next(sv, listFor == null, now);
-        } else if (sv.vizSkip != skipSeen || !song.equals(songFor) || now - since > HOLD_MS) {
-            skipSeen = sv.vizSkip; songFor = song;
-            next(sv, true, now);
+            listFor = v; songFor = song; skipSeen = sv.vizSkip; partSeen = part;
+            next(sv, a, false, now);
+        } else if (sv.vizSkip != skipSeen || now - since > HOLD_MS) {
+            skipSeen = sv.vizSkip;
+            next(sv, a, true, now);
+        } else if (!song.equals(songFor)) {
+            // a new song: when fitting presets to it, wait until it has been read (a few seconds) before choosing
+            if (!match || a != null || sv.djTalking || now - songAt > 9000) { songFor = song; partSeen = part; next(sv, a, true, now); }
+        } else if (match && part != partSeen && now - since > 8000) {
+            partSeen = part;   // the song moved on to another part: so does the picture
+            next(sv, a, true, now);
         }
+        if (song.equals(songFor)) songAt = now;
         listen(sv);
         if (++frames < 0) frames = 1000;
         if (showing != null && now - since > 5000 && frames < 120 && slow.size() < list.size() / 2) {
             slow.add(showing);
-            next(sv, true, now);
+            next(sv, a, true, now);
         }
         if (Milk.render(pm)) bad = 0;
-        else if (++bad < 20) next(sv, false, now);   // a preset this build can't run: try another
+        else if (++bad < 20) next(sv, a, false, now);   // a preset this build can't run: try another
     }
 
     /** Hand projectM the samples played since the last frame; without a decoded song, the Visualizer's latest snapshot. */
@@ -90,14 +103,26 @@ final class MilkView extends GLSurfaceView implements GLSurfaceView.Renderer {
         }
     }
 
-    private void next(JukeboxService sv, boolean smooth, long now) {
+    private void next(JukeboxService sv, Analysis a, boolean smooth, long now) {
         since = now; frames = 0; showing = null;
         if (list.isEmpty()) return;
-        File f = list.get(rnd.nextInt(list.size()));
-        for (int i = 0; i < 20 && slow.contains(f); i++) f = list.get(rnd.nextInt(list.size()));
+        File f = pick(sv, a);
+        for (int i = 0; i < 20 && (slow.contains(f) || recent.contains(f)); i++) f = pick(sv, a);
+        recent.add(f);
+        if (recent.size() > Math.min(40, list.size() / 3)) recent.remove(0);
+        android.util.Log.i("jukeviz", "preset: " + f.getPath());
         showing = f;
         sv.presetName = f.getName().replaceFirst("(?i)\\.milk$", "");
         Milk.load(pm, f.getPath(), smooth);
+    }
+
+    /** Any preset, or when fitting the song (the list then runs calm to wild) one from around how intense this part is. */
+    private File pick(JukeboxService sv, Analysis a) {
+        int n = list.size();
+        if (!"match".equals(listFor)) return list.get(rnd.nextInt(n));
+        float want = a == null ? 0.4f : a.intensity[a.part((int) sv.clock())];
+        int spread = Math.max(6, n / 10), i = Math.round(want * (n - 1)) + rnd.nextInt(2 * spread + 1) - spread;
+        return list.get(Math.max(0, Math.min(n - 1, i)));
     }
 
     /** Free the native side on the GL thread before the view goes away. */

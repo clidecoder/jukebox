@@ -129,6 +129,13 @@ One method pushes state everywhere:
 - Each frame (`onDrawFrame`): pick a new preset when the song changed, after `HOLD_MS`, or on a skip; hand
   projectM the service's latest `wave[]` (the `Visualizer` waveform, 8-bit mono) when `waveSeq` moved; render.
   A preset that fails to load, or draws fewer than 120 frames in its first 5 seconds, is replaced.
+- `Pcm` decodes the playing song again with `MediaCodec`, many times faster than it plays (`JukeboxService.wantPcm()`
+  starts it while a visual is on). `Shape` turns the samples into what the visuals draw: the wave's outline, a
+  loudness and spectrum row every 2048 samples, and the low and high hits. `Analysis` rates the whole song and
+  cuts it into parts. `JukeboxService.clock()` is the smooth playback time they all read.
+- `Flight` and `Buggy` are drawn by `TvView` itself (no native code), with `drawVertices` ribbons: stroked
+  anti-aliased lines cost 80 ms a frame on a 4K display.
+- "Fits the song" (`match`): `MilkView.pick()` takes a preset from `match.tsv` near the current part's intensity.
 - `Milk` holds the JNI calls and finds the presets: `/sdcard/Music/.milk` when it exists, otherwise
   `assets/milk.zip` unpacked into the app's files on first use (`root()`).
 - `native/milk.cpp` is the whole native side: create, resize, load, pcm, render, destroy, each a few lines over

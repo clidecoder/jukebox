@@ -215,7 +215,8 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
         if (svc == null) return;
         List<String> ids = new ArrayList<>(), names = new ArrayList<>();
         ids.add(""); names.add("Now playing (bars)");
-        ids.add("flight"); names.add("🚀 Flight (the song as a landscape)");
+        ids.add("flight"); names.add("🚀 Flight");
+        ids.add("buggy"); names.add("🌙 Moon buggy");
         if (Milk.OK) {
             ids.add("match"); names.add("✨ Fits the song");
             ids.add("milk"); names.add("✨ Everything");

@@ -42,6 +42,7 @@ public class TvView extends View {
     private float barX0 = 720, barY = 545;           // the full-screen visuals put the bar along the bottom
     boolean visuals;                                 // this view shows the full-screen visual when one is on (the phone doesn't while a TV does)
     private Flight flight;
+    private Buggy buggy;
     // Tap zones on the phone (thirds: previous, play/pause, next), like Reel's; a drag isn't a tap.
     private boolean tapping;
     private float downX, downY;
@@ -82,9 +83,12 @@ public class TvView extends View {
         c.save();
         c.translate(ox, oy);
         c.scale(sx, s);
-        if (flying) {
+        if (flying && svc.visual.equals("buggy")) {
+            if (buggy == null) buggy = new Buggy();
+            buggy.draw(c, svc, accent);
+        } else if (flying) {
             if (flight == null) flight = new Flight();
-            flight.draw(c, svc, accent, tv);
+            flight.draw(c, svc, accent);
         }
         if (full) caption(c, svc, accent);
         else scene(c, accent);
