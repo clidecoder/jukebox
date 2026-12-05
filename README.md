@@ -27,7 +27,7 @@ late-night announcer back-announce each song after it ends, radio style.
   beside it.
 - **Controls.** Prev, Play/Pause, Next, Shuffle, DJ, Playlists, a song picker with search, Stop, and Exit
   (stops the music and closes the app). Notification, lock screen and headset controls come from a `MediaSession`.
-- **Volume.** A slider with 🔈/🔊 step buttons for the media volume, which is also the HDMI volume. It tracks the
+- **Volume.** A thin slider with − / + step buttons for the media volume, which is also the HDMI volume. It tracks the
   phone's own volume keys, which always control the music while Jukebox is open.
 - **Keeps playing.** Music lives in a foreground service, so it carries on when you leave the app or turn the
   screen off.

@@ -238,16 +238,23 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
         side.addView(nextList, new LinearLayout.LayoutParams(480, -2));
         LinearLayout volRow = new LinearLayout(this);
         volRow.setGravity(Gravity.CENTER_VERTICAL);
-        volRow.addView(button("🔈", 110, () -> nudgeVolume(-1)));
+        volRow.addView(button("−", 110, () -> nudgeVolume(-1)));
         vol = new SeekBar(this);
         vol.setMax(am.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
+        vol.setMinHeight(10);       // a thin track; the stock one filled the row
+        vol.setMaxHeight(10);
+        android.graphics.drawable.GradientDrawable knob = new android.graphics.drawable.GradientDrawable();
+        knob.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        knob.setSize(44, 44);
+        knob.setColor(Color.WHITE);  // tinted with the album's accent in refresh()
+        vol.setThumb(knob);
         vol.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar b, int v, boolean user) { if (user) am.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0); }
             @Override public void onStartTrackingTouch(SeekBar b) {}
             @Override public void onStopTrackingTouch(SeekBar b) {}
         });
         volRow.addView(vol, new LinearLayout.LayoutParams(0, -2, 1));
-        volRow.addView(button("🔊", 110, () -> nudgeVolume(1)));
+        volRow.addView(button("+", 110, () -> nudgeVolume(1)));
         side.addView(volRow, new LinearLayout.LayoutParams(480, -2));
         LinearLayout end = new LinearLayout(this);
         end.setGravity(Gravity.CENTER);

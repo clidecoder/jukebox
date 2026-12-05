@@ -1,6 +1,7 @@
 package com.deluxified.jukebox;
 
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -12,6 +13,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.os.SystemClock;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import java.util.List;
@@ -37,6 +39,13 @@ public class TvView extends View {
     private float ox, oy, scaleX = 1, scaleY = 1;   // virtual canvas -> view pixels, for touches
     private float scrub = -1;                        // 0..1 while a finger drags the progress bar
     static final float BAR_X0 = 720, BAR_X1 = VW - 120, BAR_Y = 545;
+    // Tap zones on the phone (thirds: previous, play/pause, next), like Reel's; a drag isn't a tap.
+    private boolean tapping;
+    private float downX, downY;
+    private String flash = "";       // the glyph shown over the zone just tapped, fading out
+    private int flashZone;
+    private long flashAt;
+    static final int FLASH_MS = 700;
 
     public TvView(Context c, boolean tv) {
         super(c);
@@ -68,38 +77,75 @@ public class TvView extends View {
         scene(c, accent);
         c.restore();
 
+        long since = SystemClock.uptimeMillis() - flashAt;
+        if (since < FLASH_MS) {
+            float a = 1 - since / (float) FLASH_MS, cx = W * (flashZone * 2 + 1) / 6f, cy = H / 2f, rad = H * 0.16f;
+            fill.setColor(Color.argb((int) (150 * a), 0, 0, 0));
+            c.drawCircle(cx, cy, rad, fill);
+            text.setTextSize(rad * 0.9f);
+            text.setTextAlign(Paint.Align.CENTER);
+            text.setColor(Color.argb((int) (255 * a), 255, 255, 255));
+            c.drawText(flash, cx, cy - (text.descent() + text.ascent()) / 2, text);
+            text.setTextAlign(Paint.Align.LEFT);
+        }
+
         boolean live = svc != null && svc.playing();
-        if (live || decaying()) postInvalidateOnAnimation();
+        if (live || decaying() || since < FLASH_MS) postInvalidateOnAnimation();
         else postInvalidateDelayed(400);
     }
 
-    /** On the phone, touch or drag the progress bar to move within the song; it seeks on release. */
+    /** On the phone, touch or drag the progress bar to move within the song; it seeks on release.
+     *  A tap anywhere else is a zone: left third = previous, middle = play/pause, right third = next. */
     @Override public boolean onTouchEvent(MotionEvent e) {
         JukeboxService sv = svc;
-        if (tv || sv == null || !sv.prepared || sv.djTalking || sv.duration() <= 0) { scrub = -1; return false; }
+        if (tv || sv == null) { scrub = -1; tapping = false; return false; }
+        boolean seekable = sv.prepared && !sv.djTalking && sv.duration() > 0;
         float vx = (e.getX() - ox) / scaleX, vy = (e.getY() - oy) / scaleY;
         float f = Math.max(0, Math.min(1, (vx - BAR_X0) / (BAR_X1 - BAR_X0)));
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                if (vy < BAR_Y - 70 || vy > BAR_Y + 95 || vx < BAR_X0 - 40 || vx > BAR_X1 + 40) return false;
-                getParent().requestDisallowInterceptTouchEvent(true);
-                scrub = f;
-                break;
+                boolean onBar = vy >= BAR_Y - 70 && vy <= BAR_Y + 95 && vx >= BAR_X0 - 40 && vx <= BAR_X1 + 40;
+                if (onBar && seekable) {
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    scrub = f;
+                    break;
+                }
+                // the bar's own area never skips, even when it can't seek (the DJ talking)
+                tapping = !onBar && !sv.order.isEmpty();
+                downX = e.getX(); downY = e.getY();
+                return tapping;
             case MotionEvent.ACTION_MOVE:
-                if (scrub < 0) return false;
-                scrub = f;
-                break;
+                if (scrub >= 0) { scrub = f; break; }
+                if (tapping && Math.hypot(e.getX() - downX, e.getY() - downY) > 40) tapping = false;
+                return tapping;
             case MotionEvent.ACTION_UP:
-                if (scrub < 0) return false;
-                sv.seek(Math.round(f * sv.duration()));
-                scrub = -1;
-                break;
+                if (scrub >= 0) {
+                    sv.seek(Math.round(f * sv.duration()));
+                    scrub = -1;
+                    break;
+                }
+                if (!tapping) return false;
+                tapping = false;
+                zone(e.getX(), sv);
+                return true;
             case MotionEvent.ACTION_CANCEL:
                 scrub = -1;
+                tapping = false;
                 break;
         }
         invalidate();
         return true;
+    }
+
+    private void zone(float x, JukeboxService sv) {
+        int z = Math.max(0, Math.min(2, (int) (3 * x / Math.max(1, getWidth()))));
+        flash = z == 0 ? "⏮" : z == 2 ? "⏭" : sv.playing() ? "❚❚" : "▶";
+        flashZone = z;
+        flashAt = SystemClock.uptimeMillis();
+        String a = z == 0 ? JukeboxService.PREV : z == 2 ? JukeboxService.NEXT : JukeboxService.TOGGLE;
+        getContext().startForegroundService(new Intent(getContext(), JukeboxService.class).setAction(a));
+        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+        invalidate();
     }
 
     private boolean decaying() {
