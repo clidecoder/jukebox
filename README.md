@@ -35,8 +35,10 @@ late-night announcer back-announce each song after it ends, radio style.
     when loud), the wave runs underneath, and a buggy hops the rocks (low hits) and shoots the sparks (high hits).
   - **Arcade games that play themselves in time** (`Game` and its subclasses): 🧱 Breakout (every hit takes a
     brick), 🛸 Defender (mountains are the loudness, a lander for every high hit, the whole song on the scanner),
-    🟡 Pac-Man (a pellet for every hit), 🏓 Pong (the ball meets a paddle on every low hit), 🌀 Tempest (hits climb
-    the tube to the rim) and 💥 Missile Command (a burst for every hit over a skyline of the spectrum).
+    🟡 Pac-Man, 🏓 Pong (the ball meets a paddle on every low hit), 🌀 Tempest (hits climb
+    the tube to the rim), 💥 Missile Command (a burst for every hit over a skyline of the spectrum), ☄️ Asteroids
+    (a rock for every hit, shot as it sounds) and 🍄 Mario (he stomps a walker on every low hit and bumps a block
+    on every high one). Pac-Man is a maze: he reaches the next corner, and its pellet, on every hit.
   - **✨ Fits the song**: MilkDrop presets drawn by [projectM](https://github.com/projectM-visualizer/projectm),
     from a list of ones that answer the beat and leave most of the screen dark, calm ones for the quiet parts
     of a song and wild ones for the loud parts, changing when the song does.
@@ -90,7 +92,7 @@ or your own, put them on the phone and Jukebox uses that folder instead:
 `tools/` is how that list was made: `score.cpp` and `score-all.py` draw every preset offscreen against a test
 beat and then silence (`scores.tsv`), and `pick.py` keeps the ones that react, don't strobe and stay mostly dark.
 
-From adb: `am start -n com.deluxified.jukebox/.JukeboxActivity --es visual milk` (or `flight`, `buggy`, `breakout`, `defender`, `pacman`, `pong`, `tempest`, `missiles`, `match`, `milk:Fractal`, `bars`, `next`),
+From adb: `am start -n com.deluxified.jukebox/.JukeboxActivity --es visual milk` (or `flight`, `buggy`, `breakout`, `defender`, `pacman`, `pong`, `tempest`, `missiles`, `asteroids`, `mario`, `match`, `milk:Fractal`, `bars`, `next`),
 and `--es playlist /sdcard/Music/Some.m3u8` starts a playlist.
 
 ## Setup on the device
@@ -116,7 +118,7 @@ A guided tour: [docs/walkthrough.md](docs/walkthrough.md).
 | `Milk.java` | ~110 | the native calls and the preset folders |
 | `Pcm.java`, `Shape.java`, `Analysis.java` | ~360 | the song decoded for the visuals: wave, loudness, hits, parts |
 | `Flight.java`, `Buggy.java` | ~400 | the two visuals that draw the song itself |
-| `Game.java` + `Breakout`, `Defender`, `PacMan`, `Pong`, `Tempest`, `Missiles` | ~520 | the arcade visuals; `Games.java` lists them |
+| `Game.java` + `Breakout`, `Defender`, `PacMan`, `Pong`, `Tempest`, `Missiles`, `Asteroids`, `Plumber` | ~800 | the arcade visuals; `Games.java` lists them |
 | `native/milk.cpp` | ~70 | JNI glue to projectM |
 | `Playlists.java` | ~85 | finds and reads playlists, guesses tags from file names |
 

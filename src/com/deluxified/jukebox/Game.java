@@ -22,6 +22,7 @@ abstract class Game {
     protected double now;        // the playing position, in Shape rows
     protected float perSec = 21.5f, dt;   // rows in a second; seconds since the last frame
     protected boolean playing;
+    protected int song;          // goes up when another song (another Shape) takes over, for subclasses that plan ahead
     // the rows with a low hit, with a high hit, and with either, in order
     protected int[] kicks = new int[256], snares = new int[256], any = new int[256];
     protected int nk, ns, na;
@@ -34,7 +35,7 @@ abstract class Game {
         last = clock;
         Pcm pcm = sv.djTalking ? null : sv.pcm;
         Shape s = pcm == null ? null : pcm.shape;
-        if (s != sh) { sh = s; nk = ns = na = indexed = 0; }
+        if (s != sh) { sh = s; nk = ns = na = indexed = 0; song++; }
         playing = sv.playing();
         if (sh != null) {
             perSec = sh.rate / (float) Shape.HOP;
