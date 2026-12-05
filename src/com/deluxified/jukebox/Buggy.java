@@ -18,7 +18,6 @@ import java.util.Random;
 final class Buggy {
     static final float SECONDS = 15, AT = 0.3f, W = TvView.VW, PAD = 140;        // PAD: drawn past both edges, into a TV's overscan
     static final float FLAT = 640, RISE = 300, WAVE_Y = 820, WAVE_H = 105, SPARK = 250;
-    static final int SMOOTH = 7, RANGE = 105;   // the ground is the loudness averaged over +-SMOOTH rows; RANGE (of 255 = 60 dB) under the loudest is flat
 
     private float[] ground = new float[0], strip = new float[0];
     private int[] stripColors = new int[0];
@@ -55,7 +54,7 @@ final class Buggy {
         // the ground, one point per row from PAD before the left edge to PAD past the right
         int first = (int) Math.floor(now - (buggyX + PAD) / perRow), n = (int) ((W + 2 * PAD) / perRow) + 3;
         if (ground.length < n) { ground = new float[n]; strip = new float[n * 4]; stripColors = new int[n * 4]; }
-        for (int i = 0; i < n; i++) ground[i] = level(sh, first + i);
+        for (int i = 0; i < n; i++) ground[i] = sh == null ? 0 : sh.level(first + i);
         float x0 = buggyX + (float) (first - now) * perRow;
         for (int i = 0; i < n; i++) {
             float x = x0 + i * perRow, y = FLAT - ground[i] * RISE;
@@ -97,16 +96,6 @@ final class Buggy {
             ink.setAlpha(255);
         }
         car(c, buggyX, gy - air, (float) Math.toDegrees(Math.atan2(front - back, 100)) * (air > 4 ? 0.4f : 1), back - gy, front - gy, accent);
-    }
-
-    /** Ground height 0..1 at a row: its loudness, averaged over the rows around it, measured down from the song's loudest. */
-    private float level(Shape sh, int row) {
-        if (sh == null) return 0;
-        int sum = 0, n = 0, rows = sh.rows;
-        for (int r = Math.max(0, row - SMOOTH); r <= row + SMOOTH && r < rows; r++) { sum += sh.loud[r] & 0xff; n++; }
-        if (n == 0) return 0;
-        float v = Math.max(0, Math.min(1, (sum / (float) n - (sh.top - RANGE)) / RANGE));
-        return v * v * (3 - 2 * v);   // flats stay flat, tops stay level, and the climb between is a ramp
     }
 
     private float at(double i) {

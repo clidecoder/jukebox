@@ -29,7 +29,8 @@ late-night announcer back-announce each song after it ends, radio style.
   ("Now playing (bars)" stays the default). With a TV attached the visual is on the TV and the phone keeps the
   scene and controls.
   - **🚀 Flight**: the song as a landscape, Zaxxon style. Each ridge is the sound wave at one moment and the next
-    few seconds lie ahead; a ship flies over it, thrown side to side by the low hits and bumped up by the high ones.
+    few seconds lie ahead, on ground that rises with the loudness. Low hits are pylons in the path of a ship,
+    which swerves round each as it lands; high hits are sparks it shoots.
   - **🌙 Moon buggy**: 15 seconds of the song from the side. The ground is its loudness (flat when quiet, a plateau
     when loud), the wave runs underneath, and a buggy hops the rocks (low hits) and shoots the sparks (high hits).
   - **✨ Fits the song**: MilkDrop presets drawn by [projectM](https://github.com/projectM-visualizer/projectm),

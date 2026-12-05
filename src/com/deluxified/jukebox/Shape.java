@@ -31,6 +31,17 @@ final class Shape {
 
     double row(double ms) { return ms * rate / 1000 / HOP; }
 
+    static final int SMOOTH = 7, RANGE = 105;   // level() averages over +-SMOOTH rows; RANGE (of 255 = 60 dB) under the loudest is the floor
+
+    /** How loud the song is around a row, 0..1: 0 while it's quiet, 1 at its loudest, with the climb between as a ramp. */
+    float level(int row) {
+        int sum = 0, n = 0, have = rows;
+        for (int r = Math.max(0, row - SMOOTH); r <= row + SMOOTH && r < have; r++) { sum += loud[r] & 0xff; n++; }
+        if (n == 0) return 0;
+        float v = Math.max(0, Math.min(1, (sum / (float) n - (top - RANGE)) / RANGE));
+        return v * v * (3 - 2 * v);
+    }
+
     private static final int N = HOP * 2;
     private final float[] re = new float[N], im = new float[N], win = new float[N], cos = new float[N / 2], sin = new float[N / 2];
     private final float[] fluxLo, fluxHi;
