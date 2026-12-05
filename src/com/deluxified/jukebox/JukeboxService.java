@@ -70,7 +70,8 @@ public class JukeboxService extends Service {
     final byte[] wave = new byte[WAVE];       // latest waveform frame (unsigned, 128 = silence), for the full-screen visuals
     volatile int waveSeq;
     boolean vizOk;
-    volatile String visual = "";              // "" = now playing with bars, "milk" or "milk:<folder>" = full screen (see Milk)
+    volatile String visual = "";              // "" = now playing with bars; full screen: "flight", "match", "milk", "milk:<folder>"
+    volatile Pcm pcm;                         // the playing song decoded for the visuals, while one is on
     volatile int vizSkip;                     // bumped to ask for another preset
     volatile String presetName = "";
 
@@ -84,7 +85,7 @@ public class JukeboxService extends Service {
         super.onCreate();
         am = getSystemService(AudioManager.class);
         dj = getSharedPreferences("jukebox", MODE_PRIVATE).getBoolean("dj", false);
-        visual = Milk.OK ? getSharedPreferences("jukebox", MODE_PRIVATE).getString("viz", "") : "";
+        visual = allowed(getSharedPreferences("jukebox", MODE_PRIVATE).getString("viz", ""));
         session = new MediaSession(this, "jukebox");
         session.setCallback(new MediaSession.Callback() {
             @Override public void onPlay() { resume(); }
@@ -172,6 +173,7 @@ public class JukeboxService extends Service {
             mp.setDataSource(f.getPath());
             mp.prepareAsync();
         } catch (Exception e) { failed(); return; }
+        wantPcm();
         loadMeta(f);
     }
 
@@ -248,6 +250,7 @@ public class JukeboxService extends Service {
         releasePlayer();
         order.clear();
         pos = -1;
+        wantPcm();
         title = artist = album = "";
         art = null;
         accent = DEFAULT_ACCENT;
@@ -319,9 +322,36 @@ public class JukeboxService extends Service {
     }
 
     void setVisual(String v) {
-        visual = Milk.OK && v != null ? v : "";
+        visual = allowed(v);
         getSharedPreferences("jukebox", MODE_PRIVATE).edit().putString("viz", visual).apply();
+        wantPcm();
         publish();
+    }
+
+    private static String allowed(String v) { return v == null || (Milk.uses(v) && !Milk.OK) ? "" : v; }
+
+    /** Decode the playing song for the visuals, when one is on and it isn't already being done. */
+    void wantPcm() {
+        Pcm p = pcm;
+        String song = visual.isEmpty() || order.isEmpty() || pos < 0 ? null : order.get(pos).getPath();
+        if (p != null && p.path.equals(song)) return;
+        if (p != null) p.stop = true;
+        pcm = song == null ? null : new Pcm(song);
+    }
+
+    // The player's position moves in steps, so the visuals read this clock, which runs beside it and is eased back when they part.
+    private double clockMs;
+    private long clockAt;
+
+    synchronized double clock() {
+        long now = SystemClock.uptimeMillis();
+        int at; boolean on;
+        try { at = position(); on = playing(); } catch (IllegalStateException e) { return clockMs; }
+        if (on) clockMs += now - clockAt;
+        clockAt = now;
+        if (!on || Math.abs(clockMs - at) > 90) clockMs = at;
+        else clockMs += (at - clockMs) * 0.02;
+        return clockMs;
     }
 
     // ---- the DJ: /sdcard/Music/.dj/<art key>.ogg, with .dj/dj.tsv = key TAB year TAB artist TAB title TAB album ----

@@ -40,7 +40,8 @@ public class TvView extends View {
     private float scrub = -1;                        // 0..1 while a finger drags the progress bar
     static final float BAR_X1 = VW - 120;
     private float barX0 = 720, barY = 545;           // the full-screen visuals put the bar along the bottom
-    boolean milk;                                    // a MilkView lies under this view, so a full-screen visual can show through
+    boolean visuals;                                 // this view shows the full-screen visual when one is on (the phone doesn't while a TV does)
+    private Flight flight;
     // Tap zones on the phone (thirds: previous, play/pause, next), like Reel's; a drag isn't a tap.
     private boolean tapping;
     private float downX, downY;
@@ -58,7 +59,8 @@ public class TvView extends View {
         int W = getWidth(), H = getHeight();
         if (W == 0 || H == 0) return;
         int accent = svc == null ? JukeboxService.DEFAULT_ACCENT : svc.accent;
-        boolean full = milk && svc != null && !svc.visual.isEmpty() && !(svc.order.isEmpty() && svc.title.isEmpty());
+        boolean full = visuals && svc != null && !svc.visual.isEmpty() && !(svc.order.isEmpty() && svc.title.isEmpty());
+        boolean flying = full && !Milk.uses(svc.visual);   // drawn here; the MilkDrop ones show through from the MilkView underneath
         barX0 = full ? 120 : 720; barY = full ? 1010 : 545;
 
         // background over the whole display: the accent glowing out of the top-left into near-black
@@ -67,7 +69,8 @@ public class TvView extends View {
                 new int[]{blend(accent, 0xff0b0b12, 0.55f), 0xff0b0b12}, null, Shader.TileMode.CLAMP);
             bgFor = accent; bgW = W; bgH = H;
         }
-        if (!full) {
+        if (flying) c.drawColor(0xff05060b);
+        else if (!full) {
             fill.setShader(bgShader);
             c.drawRect(0, 0, W, H, fill);
             fill.setShader(null);
@@ -79,6 +82,10 @@ public class TvView extends View {
         c.save();
         c.translate(ox, oy);
         c.scale(sx, s);
+        if (flying) {
+            if (flight == null) flight = new Flight();
+            flight.draw(c, svc, accent, tv);
+        }
         if (full) caption(c, svc, accent);
         else scene(c, accent);
         c.restore();

@@ -24,7 +24,7 @@ final class MilkView extends GLSurfaceView implements GLSurfaceView.Renderer {
     private List<File> list = new ArrayList<>();
     private String listFor, songFor;
     private long since;
-    private int skipSeen, waveSeen, bad, frames;
+    private int skipSeen, waveSeen, bad, frames, fedTo = -1;
     private File showing;
     private final java.util.Set<File> slow = new java.util.HashSet<>();   // presets this phone can't draw at 24 fps
     private final byte[] pcm = new byte[JukeboxService.WAVE];
@@ -48,7 +48,7 @@ final class MilkView extends GLSurfaceView implements GLSurfaceView.Renderer {
 
     @Override public void onDrawFrame(GL10 gl) {
         JukeboxService sv = svc;
-        if (pm == 0 || sv == null || sv.visual.isEmpty()) {
+        if (pm == 0 || sv == null || !Milk.uses(sv.visual)) {
             GLES30.glClearColor(0, 0, 0, 1);
             GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT);
             return;
@@ -63,11 +63,7 @@ final class MilkView extends GLSurfaceView implements GLSurfaceView.Renderer {
             skipSeen = sv.vizSkip; songFor = song;
             next(sv, true, now);
         }
-        if (sv.waveSeq != waveSeen && sv.playing()) {
-            waveSeen = sv.waveSeq;
-            System.arraycopy(sv.wave, 0, pcm, 0, pcm.length);
-            Milk.pcm(pm, pcm, pcm.length);
-        }
+        listen(sv);
         if (++frames < 0) frames = 1000;
         if (showing != null && now - since > 5000 && frames < 120 && slow.size() < list.size() / 2) {
             slow.add(showing);
@@ -75,6 +71,23 @@ final class MilkView extends GLSurfaceView implements GLSurfaceView.Renderer {
         }
         if (Milk.render(pm)) bad = 0;
         else if (++bad < 20) next(sv, false, now);   // a preset this build can't run: try another
+    }
+
+    /** Hand projectM the samples played since the last frame; without a decoded song, the Visualizer's latest snapshot. */
+    private void listen(JukeboxService sv) {
+        if (!sv.playing()) { fedTo = -1; return; }
+        Pcm p = sv.djTalking ? null : sv.pcm;
+        int to = p == null ? 0 : p.sample(sv.clock());
+        if (p != null && to <= p.have) {
+            int from = fedTo < 0 || to - fedTo > 4096 || to < fedTo ? to - 735 : fedTo;
+            fedTo = to;
+            if (from >= 0 && to > from) Milk.pcm16(pm, p.mono, from, to - from);
+        } else if (sv.waveSeq != waveSeen) {
+            fedTo = -1;
+            waveSeen = sv.waveSeq;
+            System.arraycopy(sv.wave, 0, pcm, 0, pcm.length);
+            Milk.pcm(pm, pcm, pcm.length);
+        }
     }
 
     private void next(JukeboxService sv, boolean smooth, long now) {

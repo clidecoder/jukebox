@@ -24,10 +24,14 @@ final class Milk {
         OK = ok;
     }
 
+    /** Whether a visual is one of the MilkDrop ones (the rest are drawn by TvView). */
+    static boolean uses(String visual) { return visual.equals("match") || visual.startsWith("milk"); }
+
     static native long create(int w, int h, String textures);
     static native void resize(long pm, int w, int h);
     static native void load(long pm, String preset, boolean smooth);
     static native void pcm(long pm, byte[] samples, int n);
+    static native void pcm16(long pm, short[] samples, int from, int n);
     static native boolean render(long pm);
     static native void destroy(long pm);
 

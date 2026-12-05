@@ -52,6 +52,15 @@ JNIEXPORT void JNICALL Java_com_deluxified_jukebox_Milk_pcm(JNIEnv* env, jclass,
     env->ReleaseByteArrayElements(samples, s, JNI_ABORT);
 }
 
+// Real samples from the decoded song: signed 16-bit mono, n of them starting at from.
+JNIEXPORT void JNICALL Java_com_deluxified_jukebox_Milk_pcm16(JNIEnv* env, jclass, jlong h, jshortArray samples, jint from, jint n) {
+    jshort buf[4096];
+    if (n > 4096) { from += n - 4096; n = 4096; }
+    env->GetShortArrayRegion(samples, from, n, buf);
+    if (env->ExceptionCheck()) { env->ExceptionClear(); return; }
+    projectm_pcm_add_int16(pm(h), buf, n, PROJECTM_MONO);
+}
+
 // Draws a frame. False means the preset loaded last could not be used, so the caller should pick another.
 JNIEXPORT jboolean JNICALL Java_com_deluxified_jukebox_Milk_render(JNIEnv*, jclass, jlong h) {
     projectm_opengl_render_frame(pm(h));

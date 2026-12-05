@@ -215,7 +215,9 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
         if (svc == null) return;
         List<String> ids = new ArrayList<>(), names = new ArrayList<>();
         ids.add(""); names.add("Now playing (bars)");
+        ids.add("flight"); names.add("🚀 Flight (the song as a landscape)");
         if (Milk.OK) {
+            ids.add("match"); names.add("✨ Fits the song");
             ids.add("milk"); names.add("✨ Everything");
             for (String f : Milk.folders(this)) { ids.add("milk:" + f); names.add("✨ " + f); }
         }
@@ -231,6 +233,7 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
 
     /** One MilkView under the scene: on the TV when it's attached, otherwise in the phone's preview. */
     void placeMilk() {
+        phoneView.visuals = pres == null;
         if (!Milk.OK) return;
         if (pres != null && phoneMilk != null) {
             phoneMilk.release();
@@ -241,12 +244,11 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
             phoneMilk.svc = svc;
             phoneBox.addView(phoneMilk, 0, new FrameLayout.LayoutParams(-1, -1));
         }
-        phoneView.milk = phoneMilk != null;
         showMilk();
     }
 
     void showMilk() {
-        boolean on = svc != null && !svc.visual.isEmpty();
+        boolean on = svc != null && Milk.uses(svc.visual);
         if (phoneMilk != null) phoneMilk.setVisibility(on ? View.VISIBLE : View.GONE);
         if (tvMilk != null) tvMilk.setVisibility(on ? View.VISIBLE : View.GONE);
     }
@@ -386,7 +388,7 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
                     }
                     tvView = new TvView(getContext(), true);
                     tvView.svc = svc;
-                    tvView.milk = tvMilk != null;
+                    tvView.visuals = true;
                     box.addView(tvView, new FrameLayout.LayoutParams(-1, -1));
                     setContentView(box);
                 }
