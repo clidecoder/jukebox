@@ -1,0 +1,69 @@
+# Jukebox
+
+An Android music player built to drive a TV. It plays `.m3u`/`.m3u8` playlists from `/sdcard/Music` and draws a
+now-playing scene: album art, title, artist, a progress bar and a live 48-band spectrum. With an HDMI display
+attached, the scene goes full screen on the TV and the phone becomes the remote. Optional **DJ mode** has a
+late-night announcer back-announce each song after it ends, radio style.
+
+<img src="docs/screenshots/icons.png" width="200" alt="Launcher icons: Jukebox and Good Stuff TV">
+
+<p>
+  <img src="docs/screenshots/now-playing.png" width="420" alt="Now playing: art, title, artist, spectrum bars, controls and up next">
+  <img src="docs/screenshots/playlists.png" width="420" alt="Play a playlist: All music, Front Porch, Road Trip">
+</p>
+
+*Screenshots are from an emulator with generated demo songs.*
+
+## Features
+
+- **Playlists.** Every `.m3u`/`.m3u8` under `/sdcard/Music` (up to a few folders deep), plus "All music". Missing
+  entries are skipped.
+- **A launcher icon per playlist.** An `<activity-alias>` with `<meta-data android:name="playlist">` starts that
+  playlist directly. "Good Stuff TV" is one.
+- **The scene** (`TvView`): drawn on a 1920x1080 canvas. The accent colour comes from the album art, the bars come
+  from a real FFT of the playing audio with falling peak caps, and up next is listed.
+- **TV output.** On an HDMI / presentation display, the scene fills the TV with a 3% overscan margin and the
+  wide-mode stretch for phones that only send 4096x2160. The phone shows the scene small with the controls
+  beside it.
+- **Controls.** Prev, Play/Pause, Next, Shuffle, DJ, Playlists, a song picker with search, and Stop. Notification,
+  lock screen and headset controls come from a `MediaSession`.
+- **Keeps playing.** Music lives in a foreground service, so it carries on when you leave the app or turn the
+  screen off.
+- **Album art**, in this order: embedded in the file, then `cover.jpg`/`folder.jpg` in the album folder, then
+  `/sdcard/Music/.art/<sha1 of the path>.jpg` (art looked up elsewhere and copied over).
+- **DJ mode.** After each song, it plays that song's clip, `/sdcard/Music/.dj/<key>.ogg`, when one exists.
+  The clip gives the year, artist, title and album; the year comes from `.dj/dj.tsv` and replaces the progress
+  bar while the DJ talks.
+
+## Build
+
+No Gradle: `build.sh` runs aapt2 → javac → d8 → zipalign → apksigner.
+
+```bash
+./build.sh                          # → deluxified-jukebox.apk
+adb install -r deluxified-jukebox.apk
+```
+
+It expects the Android SDK at `~/Android/Sdk` with build-tools 36.0.0 and platform android-35, and signs with
+the standard debug keystore. Min SDK 29.
+
+## Setup on the device
+
+```bash
+adb push Music/. /sdcard/Music/            # Artist/Album/NN Title.mp3 + playlists (*.m3u8)
+```
+
+On first launch it asks for all-files access (to read the music and the hidden `.art` folder) and the
+microphone. Android requires the microphone permission for the visualizer; nothing is recorded. Without it,
+the bars fall back to a gentle beat.
+
+## Code
+
+A guided tour: [docs/walkthrough.md](docs/walkthrough.md).
+
+| file | lines | what |
+|---|---|---|
+| `JukeboxActivity.java` | ~310 | the phone screen: scene preview, controls, pickers, TV attach |
+| `JukeboxService.java` | ~545 | the player, queue, shuffle, visualizer, DJ, tags and art, MediaSession |
+| `TvView.java` | ~290 | draws the now-playing scene (phone and TV) |
+| `Playlists.java` | ~85 | finds and reads playlists, guesses tags from file names |
