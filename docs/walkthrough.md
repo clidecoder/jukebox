@@ -44,6 +44,10 @@ startForegroundService(new Intent(this, JukeboxService.class)
 `PLAY / TOGGLE / NEXT / PREV / STOP` are the only commands. The buttons, the notification and the
 `MediaSession` all send the same ones.
 
+**Volume and exit:** the volume row is a `SeekBar` on `STREAM_MUSIC` plus 🔈/🔊 buttons (`nudgeVolume`, no system
+panel over the scene). `setVolumeControlStream` points the phone's keys at music, and `dispatchKeyEvent` moves the
+slider to match. **Exit** (`exit()`) sends `STOP`, dismisses the TV `Presentation` and calls `finishAndRemoveTask()`.
+
 **TV:** `attachTv()` finds a `DISPLAY_CATEGORY_PRESENTATION` display and shows a `Presentation` holding a second
 `TvView(tv=true)` wired to the same service. The activity is a `DisplayListener`, so plugging in HDMI attaches
 it on the spot.

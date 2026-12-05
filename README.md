@@ -8,7 +8,7 @@ late-night announcer back-announce each song after it ends, radio style.
 <img src="docs/screenshots/icons.png" width="200" alt="Launcher icons: Jukebox and Good Stuff TV">
 
 <p>
-  <img src="docs/screenshots/now-playing.png" width="420" alt="Now playing: art, title, artist, spectrum bars, controls and up next">
+  <img src="docs/screenshots/now-playing.png" width="420" alt="Now playing: art, title, artist, spectrum bars, controls, volume and up next">
   <img src="docs/screenshots/playlists.png" width="420" alt="Play a playlist: All music, Front Porch, Road Trip">
 </p>
 
@@ -25,8 +25,10 @@ late-night announcer back-announce each song after it ends, radio style.
 - **TV output.** On an HDMI / presentation display, the scene fills the TV with a 3% overscan margin and the
   wide-mode stretch for phones that only send 4096x2160. The phone shows the scene small with the controls
   beside it.
-- **Controls.** Prev, Play/Pause, Next, Shuffle, DJ, Playlists, a song picker with search, and Stop. Notification,
-  lock screen and headset controls come from a `MediaSession`.
+- **Controls.** Prev, Play/Pause, Next, Shuffle, DJ, Playlists, a song picker with search, Stop, and Exit
+  (stops the music and closes the app). Notification, lock screen and headset controls come from a `MediaSession`.
+- **Volume.** A slider with 🔈/🔊 step buttons for the media volume, which is also the HDMI volume. It tracks the
+  phone's own volume keys, which always control the music while Jukebox is open.
 - **Keeps playing.** Music lives in a foreground service, so it carries on when you leave the app or turn the
   screen off.
 - **Album art**, in this order: embedded in the file, then `cover.jpg`/`folder.jpg` in the album folder, then

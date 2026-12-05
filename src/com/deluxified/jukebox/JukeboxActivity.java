@@ -10,12 +10,15 @@ import android.content.ServiceConnection;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.content.res.ColorStateList;
 import android.hardware.display.DisplayManager;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.view.Display;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -26,6 +29,7 @@ import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ListView;
+import android.widget.SeekBar;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -41,10 +45,12 @@ import java.util.List;
 public class JukeboxActivity extends Activity implements DisplayManager.DisplayListener {
     JukeboxService svc;
     DisplayManager dm;
+    AudioManager am;
     Presentation pres;
     TvView phoneView, tvView;
     Button playBtn, shuffleBtn, djBtn;
     TextView nextList;
+    SeekBar vol;      // the media volume, which is also what goes out over HDMI
     String pending;   // playlist from the launcher alias, started once the service is bound
     final Runnable onChange = this::refresh;
 
@@ -64,6 +70,8 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         dm = getSystemService(DisplayManager.class);
+        am = getSystemService(AudioManager.class);
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);   // the hardware keys change the music even between songs
         pending = aliasPlaylist(getIntent());
         build();
         bindService(new Intent(this, JukeboxService.class), conn, BIND_AUTO_CREATE);
@@ -228,10 +236,50 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
         nextList.setMaxLines(6);
         nextList.setOnClickListener(v -> pickSong());
         side.addView(nextList, new LinearLayout.LayoutParams(480, -2));
-        side.addView(button("■ Stop", 480, () -> { send(JukeboxService.STOP); }));
+        LinearLayout volRow = new LinearLayout(this);
+        volRow.setGravity(Gravity.CENTER_VERTICAL);
+        volRow.addView(button("🔈", 110, () -> nudgeVolume(-1)));
+        vol = new SeekBar(this);
+        vol.setMax(am.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
+        vol.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar b, int v, boolean user) { if (user) am.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0); }
+            @Override public void onStartTrackingTouch(SeekBar b) {}
+            @Override public void onStopTrackingTouch(SeekBar b) {}
+        });
+        volRow.addView(vol, new LinearLayout.LayoutParams(0, -2, 1));
+        volRow.addView(button("🔊", 110, () -> nudgeVolume(1)));
+        side.addView(volRow, new LinearLayout.LayoutParams(480, -2));
+        LinearLayout end = new LinearLayout(this);
+        end.setGravity(Gravity.CENTER);
+        end.addView(button("■ Stop", 232, () -> { send(JukeboxService.STOP); }));
+        end.addView(button("✕ Exit", 232, this::exit));
+        side.addView(end);
         row.addView(side, new LinearLayout.LayoutParams(-2, -1));
         setContentView(row);
         attachTv();
+    }
+
+    /** One step down (-1) or up (+1), without the system's volume panel over the scene. */
+    void nudgeVolume(int d) {
+        am.adjustStreamVolume(AudioManager.STREAM_MUSIC, d > 0 ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER, 0);
+        showVolume();
+    }
+
+    void showVolume() { if (vol != null) vol.setProgress(am.getStreamVolume(AudioManager.STREAM_MUSIC)); }
+
+    // The phone's own volume keys: let them through, then move the slider to match.
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        boolean r = super.dispatchKeyEvent(e);
+        int k = e.getKeyCode();
+        if (k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN || k == KeyEvent.KEYCODE_VOLUME_MUTE) vol.post(this::showVolume);
+        return r;
+    }
+
+    /** Stop the music, take the scene off the TV and close the app (out of Recents too). */
+    void exit() {
+        send(JukeboxService.STOP);
+        if (pres != null) { pres.dismiss(); pres = null; tvView = null; }
+        finishAndRemoveTask();
     }
 
     Button button(String label, int w, Runnable r) {
@@ -239,6 +287,9 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
         b.setText(label);
         b.setAllCaps(false);
         b.setTextSize(18);
+        b.setMaxLines(1);               // "🔀 Shuffle" wrapped to a second line and got cut off; shrink instead
+        b.setAutoSizeTextTypeUniformWithConfiguration(10, 18, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        b.setPadding(6, 0, 6, 0);
         b.setTextColor(0xffeef0f4);
         b.setBackgroundColor(0xff222633);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, 130);
@@ -274,6 +325,10 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
         StringBuilder sb = new StringBuilder(next.isEmpty() ? "" : "UP NEXT\n");
         for (String s : next) sb.append("• ").append(s).append('\n');
         nextList.setText(sb.toString().trim());
+        ColorStateList tint = ColorStateList.valueOf(svc.accent);
+        vol.setProgressTintList(tint);
+        vol.setThumbTintList(tint);
+        showVolume();
         phoneView.invalidate();
         if (tvView != null) tvView.invalidate();
     }
@@ -282,6 +337,7 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
         super.onResume();
         dm.registerDisplayListener(this, null);
         if (pres == null) attachTv();
+        showVolume();   // it may have changed while we were away
     }
 
     @Override protected void onPause() {
