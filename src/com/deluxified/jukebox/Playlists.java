@@ -9,7 +9,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** The music on the phone: .m3u/.m3u8 playlists under /sdcard/Music, plus "All music". */
+/** The music on the phone: .m3u/.m3u8 playlists under /sdcard/Music, plus "All music". A folder works as a
+ *  playlist too: its songs, A to Z (that's the queue when a song is opened from a file manager). */
 final class Playlists {
     static final File MUSIC = new File("/sdcard/Music");
     static final String ALL = "all:";
@@ -37,13 +38,19 @@ final class Playlists {
         for (File f : fs) {
             if (f.isDirectory()) { if (depth < 5 && !f.getName().startsWith(".")) walk(f, depth + 1, out, lists); continue; }
             String n = f.getName().toLowerCase();
-            if (lists ? (n.endsWith(".m3u") || n.endsWith(".m3u8")) : audio(n)) out.add(f);
+            if (lists ? playlist(n) : audio(n)) out.add(f);
         }
+    }
+
+    static boolean playlist(String name) {
+        String n = name.toLowerCase();
+        return n.endsWith(".m3u") || n.endsWith(".m3u8");
     }
 
     static String name(String path) {
         if (ALL.equals(path)) return "All music";
         String n = new File(path).getName();
+        if (new File(path).isDirectory()) return n;
         int dot = n.lastIndexOf('.');
         return dot > 0 ? n.substring(0, dot) : n;
     }
@@ -57,6 +64,12 @@ final class Playlists {
             return out;
         }
         File list = new File(path), dir = list.getParentFile();
+        if (list.isDirectory()) {
+            File[] fs = list.listFiles();
+            if (fs != null) for (File f : fs) if (f.isFile() && audio(f.getName())) out.add(f);
+            Collections.sort(out);
+            return out;
+        }
         try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(list), StandardCharsets.UTF_8))) {
             for (String line; (line = r.readLine()) != null; ) {
                 line = line.replace("﻿", "").trim();

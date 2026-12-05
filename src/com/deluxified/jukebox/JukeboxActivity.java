@@ -55,6 +55,8 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
     String pendingVisual;     // "visual" intent extra, for adb: bars, milk, milk:<folder> or next
     MilkView phoneMilk, tvMilk;   // the full-screen visual goes on the TV when there is one, else on the phone
     FrameLayout phoneBox;
+    String pendingSong;   // a song opened from another app: play it, with its folder as the queue
+    boolean opening;      // still finding that song; don't offer the playlist picker meanwhile
     final Runnable onChange = this::refresh;
 
     final ServiceConnection conn = new ServiceConnection() {
@@ -79,6 +81,7 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
         setVolumeControlStream(AudioManager.STREAM_MUSIC);   // the hardware keys change the music even between songs
         pending = aliasPlaylist(getIntent());
         pendingVisual = getIntent().getStringExtra("visual");
+        opened(getIntent());
         build();
         bindService(new Intent(this, JukeboxService.class), conn, BIND_AUTO_CREATE);
         // Android 13+ (the OnePlus) never grants READ_EXTERNAL_STORAGE and ColorOS blocks `pm grant`, so ask on
@@ -100,6 +103,24 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
         pendingVisual = i.getStringExtra("visual");
         if (p != null) pending = p;
         if (p != null || pendingVisual != null) maybeStart();
+        opened(i);
+    }
+
+    /** "Open with Jukebox" from a file manager: find the file off the main thread (it may need copying), then play. */
+    void opened(Intent i) {
+        if (!Intent.ACTION_VIEW.equals(i.getAction()) || i.getData() == null) return;
+        android.net.Uri u = i.getData();
+        opening = true;
+        new Thread(() -> {
+            File f = Opened.file(this, u);
+            runOnUiThread(() -> {
+                opening = false;
+                if (f == null) { android.widget.Toast.makeText(this, "Can't open that file", android.widget.Toast.LENGTH_LONG).show(); return; }
+                if (Playlists.playlist(f.getName())) { pending = f.getPath(); pendingSong = null; }
+                else { pending = f.getParent(); pendingSong = f.getPath(); }
+                maybeStart();
+            });
+        }).start();
     }
 
     String aliasPlaylist(Intent i) {
@@ -130,10 +151,14 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
             else svc.setVisual(pendingVisual.equals("bars") ? "" : pendingVisual);
             pendingVisual = null;
         }
-        if (pending != null) {
+        if (pendingSong != null) {
+            startForegroundService(new Intent(this, JukeboxService.class).setAction(JukeboxService.PLAY)
+                .putExtra(JukeboxService.EXTRA_LIST, pending).putExtra(JukeboxService.EXTRA_SONG, pendingSong));
+            pending = pendingSong = null;
+        } else if (pending != null) {
             if (!pending.equals(svc.listPath) || svc.order.isEmpty()) play(pending);
             pending = null;
-        } else if (svc.order.isEmpty()) pick();
+        } else if (svc.order.isEmpty() && !opening) pick();
     }
 
     void play(String list) {

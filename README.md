@@ -18,6 +18,9 @@ late-night announcer back-announce each song after it ends, radio style.
 
 - **Playlists.** Every `.m3u`/`.m3u8` under `/sdcard/Music` (up to a few folders deep), plus "All music". Missing
   entries are skipped.
+- **Open with Jukebox.** It registers for audio files and `.m3u`/`.m3u8`, so a file manager can open songs in it
+  and it can be set as the default player ("Always"). An opened song plays with the rest of its folder queued
+  A to Z; a song that only exists inside another app (an attachment, say) is copied to the cache and plays alone.
 - **A launcher icon per playlist.** An `<activity-alias>` with `<meta-data android:name="playlist">` starts that
   playlist directly. "Good Stuff TV" is one.
 - **The scene** (`TvView`): drawn on a 1920x1080 canvas. The accent colour comes from the album art, the bars come
