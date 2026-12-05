@@ -217,6 +217,7 @@ public class JukeboxActivity extends Activity implements DisplayManager.DisplayL
         ids.add(""); names.add("Now playing (bars)");
         ids.add("flight"); names.add("🚀 Flight");
         ids.add("buggy"); names.add("🌙 Moon buggy");
+        for (int g = 0; g < Games.IDS.length; g++) { ids.add(Games.IDS[g]); names.add(Games.NAMES[g]); }
         if (Milk.OK) {
             ids.add("match"); names.add("✨ Fits the song");
             ids.add("milk"); names.add("✨ Everything");
