@@ -114,7 +114,10 @@ One method pushes state everywhere:
   and `bars()`: 48 bars with falling peak caps and a faint reflection.
 - **Redraw loop:** `postInvalidateOnAnimation()` while playing or while the bars are still falling, and once
   every 400 ms when idle.
-- On the phone, touching the progress bar seeks on release.
+- **Touch** (phone only, `onTouchEvent`): a touch that starts on the progress bar scrubs and seeks on release.
+  Anywhere else, a tap (not a drag) is a zone (`zone()`): left third `PREV`, middle `TOGGLE`, right third `NEXT`, sent
+  as the same intents the buttons use. A glyph fades over the zone for `FLASH_MS`. The bar's own area never skips,
+  even while the DJ talks and it can't seek.
 
 ## 9. Playlists: `Playlists`
 
